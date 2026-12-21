@@ -1,6 +1,6 @@
-# ALEF ID Node.js SDK — `@alef/id-node` (0.1.0)
+# ALEF ID Node.js SDK — `@alefdotaf/id-node` (0.1.0)
 
-**Package:** `@alef/id-node` · **Version:** `0.1.0` · **Runtime:** Node.js 20.19+ · **License:** MIT
+**Package:** `@alefdotaf/id-node` · **Version:** `0.1.0` · **Runtime:** Node.js 20.19+ · **License:** MIT
 
 > **Status:** Local source and unit-test deliverable. Live ALEF ID interoperability, OIDC certification, and public package-registry publication are not claimed; see the verification and live-integration sections below.
 
@@ -8,7 +8,7 @@
 
 | Field | Value |
 | --- | --- |
-| Package | `@alef/id-node` |
+| Package | `@alefdotaf/id-node` |
 | Version | `0.1.0` |
 | Runtime | Node.js 20.19+ |
 | Product | ALEF ID OAuth 2.0 / OpenID Connect |
@@ -32,7 +32,7 @@
 ## Installation
 
 ```sh
-npm install @alef/id-node
+npm install @alefdotaf/id-node
 ```
 
 This package is for Node.js servers. Do not bundle it into browser code. Public clients are supported without a secret; confidential client secrets must remain server-side.
@@ -40,7 +40,7 @@ This package is for Node.js servers. Do not bundle it into browser code. Public 
 ## Confidential server client
 
 ```ts
-import { AlefIdClient } from '@alef/id-node';
+import { AlefIdClient } from '@alefdotaf/id-node';
 
 const issuer = process.env.ALEF_ID_ISSUER;
 const clientId = process.env.ALEF_ID_CLIENT_ID;
@@ -100,7 +100,7 @@ A public client sends `client_id` and its PKCE verifier, never `client_secret` o
 ## Authorization transaction store
 
 ```ts
-import type { AuthorizationStateStore, AuthorizationTransaction } from '@alef/id-node';
+import type { AuthorizationStateStore, AuthorizationTransaction } from '@alefdotaf/id-node';
 
 export class AuthorizationStore implements AuthorizationStateStore {
   async save(transaction: AuthorizationTransaction): Promise<void> {
@@ -118,7 +118,7 @@ export class AuthorizationStore implements AuthorizationStateStore {
 `MemoryAuthorizationStore` is provided for tests and single-process local evaluation only:
 
 ```ts
-import { MemoryAuthorizationStore } from '@alef/id-node';
+import { MemoryAuthorizationStore } from '@alefdotaf/id-node';
 const store = new MemoryAuthorizationStore();
 ```
 

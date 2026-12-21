@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `@alef/id-node` are documented here. This package follows Semantic Versioning.
+All notable changes to `@alefdotaf/id-node` are documented here. This package follows Semantic Versioning.
 
 ## 0.1.0 - 2026-11-29
 

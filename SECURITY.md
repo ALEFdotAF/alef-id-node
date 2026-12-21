@@ -14,7 +14,7 @@ This repository contains the ALEF ID client SDKs for browsers, mobile, servers, 
 
 - **No live secrets are stored in this repository.** Test fixtures use clearly named placeholder values only.
 - Browser and mobile SDKs are **public clients**: they use Authorization Code + S256 PKCE and never accept a client secret.
-- Server-side SDKs (`@alef/id-node`, `alef/alef-id-php`, `alef/alef-id-laravel`, `alef-id` Python) support confidential clients whose `client_secret` must be provided at runtime from an environment variable or a secret manager. Never hardcode a secret, commit a `.env` file, or expose a server secret to browser code.
+- Server-side SDKs (`@alefdotaf/id-node`, `alef/alef-id-php`, `alef/alef-id-laravel`, `alef-id` Python) support confidential clients whose `client_secret` must be provided at runtime from an environment variable or a secret manager. Never hardcode a secret, commit a `.env` file, or expose a server secret to browser code.
 - The WordPress plugin encrypts the client secret at rest with a key supplied by `wp-config.php` or the server environment.
 
 If you believe a secret has been committed, rotate it immediately and report the exposure through the private channel above.

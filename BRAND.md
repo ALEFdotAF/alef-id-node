@@ -70,9 +70,9 @@ When the SDK knows the user has an ALEF ID session, replace the sign-in button w
 
 | SDK | Element | Logo implementation |
 | --- | --- | --- |
-| `@alef/react-id` | `LoginButton` (exports `AlefMark`) | Inline SVG in `src/LoginButton.tsx` |
-| `@alef/vue-id` | `Login` / `ALEFLogin` | Inline SVG in `src/Login.ts`, styles in `style.css` |
-| `@alef/react-native-id` | `ContinueWithAlefButton` | Bundled PNG `assets/alef-mark.png` rendered with `Image` |
+| `@alefdotaf/react-id` | `LoginButton` (exports `AlefMark`) | Inline SVG in `src/LoginButton.tsx` |
+| `@alefdotaf/vue-id` | `Login` / `ALEFLogin` | Inline SVG in `src/Login.ts`, styles in `style.css` |
+| `@alefdotaf/react-native-id` | `ContinueWithAlefButton` | Bundled PNG `assets/alef-mark.png` rendered with `Image` |
 | Flutter `alef_id` | `AlefLoginButton` | `CustomPainter` in `lib/src/widgets.dart` |
 | WordPress `alef-id-login` | Button shortcode/block markup | Inline SVG in `src/WordPress/Button.php`, styles in `assets/alef-id-login.css` |
 

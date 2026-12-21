@@ -31,9 +31,9 @@ This document describes the planned direction for letting apps (modules) read AL
 
 | SDK | Current foundation | Planned additions |
 | --- | --- | --- |
-| `@alef/id-js` | Tokens with granted `scope`; `getUserInfo()`; explicit refresh/revoke/logout | Module-scoped user-data client using the same access token and error model |
-| `@alef/react-id` / `@alef/vue-id` | Validated `profile` state in provider/plugin | Expose granted scopes and optional scoped-data hooks |
-| `@alef/react-native-id` / Flutter / Android / iOS | Validated session, granted scopes, `getProfile()` | Scoped user-data helpers using the same secure session |
+| `@alefdotaf/id-js` | Tokens with granted `scope`; `getUserInfo()`; explicit refresh/revoke/logout | Module-scoped user-data client using the same access token and error model |
+| `@alefdotaf/react-id` / `@alefdotaf/vue-id` | Validated `profile` state in provider/plugin | Expose granted scopes and optional scoped-data hooks |
+| `@alefdotaf/react-native-id` / Flutter / Android / iOS | Validated session, granted scopes, `getProfile()` | Scoped user-data helpers using the same secure session |
 | PHP / Laravel / Python / Node.js | Server-side validated profile + token set | Server helpers that forward only permitted data to the host app's session |
 
 ## Non-goals for this release

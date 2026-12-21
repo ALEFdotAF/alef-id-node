@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { AlefIdClient, MemoryAuthorizationStore } from '@alef/id-node';
+import { AlefIdClient, MemoryAuthorizationStore } from '@alefdotaf/id-node';
 
 function requiredEnvironment(name) {
   const value = process.env[name];
