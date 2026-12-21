@@ -1,0 +1,62 @@
+{
+  "name": "@alef/id-node",
+  "version": "0.1.0",
+  "description": "Server-side OAuth 2.0 and OpenID Connect client for ALEF ID",
+  "keywords": [
+    "alef",
+    "oauth2",
+    "openid-connect",
+    "oidc",
+    "node"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "CHANGELOG.md",
+    "TESTING.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "jose": "^6.2.18",
+    "undici": "^7.30.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ALEFdotAF/alef-id-node.git"
+  },
+  "homepage": "https://docs.alef.af",
+  "bugs": {
+    "url": "https://github.com/ALEFdotAF/alef-id-node/issues"
+  }
+}
