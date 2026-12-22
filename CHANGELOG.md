@@ -2,7 +2,7 @@
 
 All notable changes to `@alefdotaf/id-node` are documented here. This package follows Semantic Versioning.
 
-## Unreleased
+## 0.1.1 - 2026-12-22
 
 ### Fixed
 

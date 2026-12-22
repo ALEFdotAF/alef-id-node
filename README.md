@@ -1,6 +1,6 @@
-# ALEF ID Node.js SDK — `@alefdotaf/id-node` (0.1.0)
+# ALEF ID Node.js SDK — `@alefdotaf/id-node` (0.1.1)
 
-**Package:** `@alefdotaf/id-node` · **Version:** `0.1.0` · **Runtime:** Node.js 20.18.1+ · **License:** MIT
+**Package:** `@alefdotaf/id-node` · **Version:** `0.1.1` · **Runtime:** Node.js 20.18.1+ · **License:** MIT
 
 > **Status:** Local source and unit-test deliverable. Live ALEF ID interoperability, OIDC certification, and public package-registry publication are not claimed; see the verification and live-integration sections below.
 
@@ -9,7 +9,7 @@
 | Field | Value |
 | --- | --- |
 | Package | `@alefdotaf/id-node` |
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Runtime | Node.js 20.18.1+ |
 | Product | ALEF ID OAuth 2.0 / OpenID Connect |
 | Repository | `https://github.com/ALEFdotAF/alef-id-node` |

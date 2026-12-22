@@ -1,6 +1,6 @@
 {
   "name": "@alefdotaf/id-node",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Server-side OAuth 2.0 and OpenID Connect client for ALEF ID",
   "keywords": [
     "alef",
