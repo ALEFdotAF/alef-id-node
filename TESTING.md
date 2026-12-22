@@ -24,8 +24,8 @@ The implementation was iterated against the same tests. The final local suite co
 Final results:
 
 - `npm run typecheck`: PASS
-- `npm test` / `npm run test:coverage`: 53 tests passed across 4 files
-- Coverage: 89.41% statements, 83.63% branches, 98.21% functions, 91.06% lines
+- `npm test` / `npm run test:coverage`: 62 tests passed across 4 files
+- Coverage: 87.58% statements, 80.4% branches, 90.9% functions, 89.38% lines
 - `npm run build`: PASS
 - `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities
 

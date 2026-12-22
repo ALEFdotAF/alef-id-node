@@ -23,6 +23,13 @@ export class LocalOidcProvider {
   tokenStatus = 200;
   tokenPayloadOverride: Record<string, unknown> | undefined;
   discoveryPayloadOverride: Record<string, unknown> | undefined;
+  userInfoPayload: Record<string, unknown> = { sub: 'user-123', name: 'Test User' };
+  introspectionPayload: Record<string, unknown> = {
+    active: true,
+    sub: 'user-123',
+    client_id: 'client-1',
+  };
+  jwksPayloadOverride: unknown;
 
   private constructor(
     private readonly server: Server,
@@ -126,6 +133,12 @@ export class LocalOidcProvider {
       return;
     }
     if (path === '/jwks') {
+      if (this.jwksPayloadOverride !== undefined) {
+        const payload = this.jwksPayloadOverride;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(typeof payload === 'string' ? payload : JSON.stringify(payload));
+        return;
+      }
       json(response, 200, { keys: [this.publicJwk] });
       return;
     }
@@ -158,11 +171,16 @@ export class LocalOidcProvider {
       return;
     }
     if (path === '/userinfo') {
-      json(response, 200, { sub: 'user-123', name: 'Test User' });
+      json(response, 200, this.userInfoPayload);
       return;
     }
     if (path === '/introspect') {
-      json(response, 200, { active: true, sub: 'user-123', client_id: 'client-1' });
+      json(response, 200, this.introspectionPayload);
+      return;
+    }
+    if (path === '/huge') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(`{"pad":"${'x'.repeat(1_100_000)}"}`);
       return;
     }
     if (path === '/revoke') {

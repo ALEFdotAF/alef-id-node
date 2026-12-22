@@ -1,6 +1,6 @@
 # ALEF ID Node.js SDK — `@alefdotaf/id-node` (0.1.0)
 
-**Package:** `@alefdotaf/id-node` · **Version:** `0.1.0` · **Runtime:** Node.js 20.19+ · **License:** MIT
+**Package:** `@alefdotaf/id-node` · **Version:** `0.1.0` · **Runtime:** Node.js 20.18.1+ · **License:** MIT
 
 > **Status:** Local source and unit-test deliverable. Live ALEF ID interoperability, OIDC certification, and public package-registry publication are not claimed; see the verification and live-integration sections below.
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Package | `@alefdotaf/id-node` |
 | Version | `0.1.0` |
-| Runtime | Node.js 20.19+ |
+| Runtime | Node.js 20.18.1+ |
 | Product | ALEF ID OAuth 2.0 / OpenID Connect |
 | Repository | `https://github.com/ALEFdotAF/alef-id-node` |
 | Brand and login elements | [`BRAND.md`](https://github.com/ALEFdotAF/alef-id-node/blob/main/BRAND.md) |
@@ -126,7 +126,7 @@ const store = new MemoryAuthorizationStore();
 
 ```ts
 const refreshed = await client.refreshToken(tokens.refreshToken!, ['profile']);
-const userInfo = await client.getUserInfo(tokens.accessToken);
+const userInfo = await client.getUserInfo(tokens.accessToken, claims.sub);
 const introspection = await client.introspectToken(tokens.accessToken, 'access_token');
 await client.revokeToken(tokens.refreshToken!, 'refresh_token');
 
@@ -137,7 +137,7 @@ const logoutUrl = await client.createEndSessionUrl({
 });
 ```
 
-Refresh tokens, revoked tokens, and introspected tokens are sent in form-encoded POST bodies. UserInfo access tokens use only the `Authorization: Bearer` header. End-session URLs intentionally do not accept or emit `id_token_hint`, because this SDK does not put tokens in URLs. Applications must validate their own post-logout state.
+Refresh tokens, revoked tokens, and introspected tokens are sent in form-encoded POST bodies. UserInfo access tokens use only the `Authorization: Bearer` header, and `getUserInfo` requires the validated ID-token subject so a mismatched UserInfo `sub` is rejected. End-session URLs intentionally do not accept or emit `id_token_hint`, because this SDK does not put tokens in URLs. Applications must validate their own post-logout state.
 
 `exchangeAuthorizationCode(code, codeVerifier)` is available for custom orchestration. Prefer `handleCallback`; direct exchange does not validate callback state or the returned ID token. Custom orchestration must consume the stored transaction and call `validateIdToken(idToken, transaction.nonce)` itself.
 
@@ -150,6 +150,10 @@ ID-token validation uses maintained `jose` JWT/JWKS implementations. The SDK req
 - Exact issuer and expected audience, plus `azp` checks for multiple audiences
 - Numeric `exp` and `iat`, unexpired tokens, and no future `iat` beyond clock tolerance
 - A non-empty subject and exact nonce match
+- UserInfo `sub` must exactly match the validated ID-token subject
+- Refreshed ID tokens, when returned, are signature- and claim-validated
+- Active introspection responses are checked for issuer, audience or `client_id`, and expiry when those claims are present
+- Token responses must use the Bearer token type
 
 Optional `maxIdTokenAgeSeconds`, `clockToleranceSeconds`, and `idTokenAlgorithms` settings can tighten validation. HTTPS is mandatory. `allowInsecureHttp: true` is restricted to loopback URLs for local testing; it does not enable insecure remote endpoints.
 

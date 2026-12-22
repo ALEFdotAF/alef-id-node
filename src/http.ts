@@ -1,8 +1,8 @@
-import { fetch, type RequestInit, type Response } from 'undici';
+import { fetch, Response, type RequestInit } from 'undici';
 import { NetworkError, OAuthError, ProtocolError } from './errors.js';
 import type { JsonObject, RequestOptions } from './types.js';
 
-const maxResponseBytes = 1_048_576;
+export const maxResponseBytes = 1_048_576;
 
 export interface HttpResponse {
   status: number;
@@ -66,7 +66,7 @@ export class HttpClient {
       signal: options?.signal ?? null,
     });
     if (response.ok) {
-      await response.arrayBuffer();
+      await readLimitedBytes(response, operation);
       return;
     }
     const body = await readJson(response, operation);
@@ -98,15 +98,42 @@ export class HttpClient {
   }
 }
 
+export async function fetchWithResponseLimit(
+  url: string,
+  init: {
+    method?: string;
+    headers?: RequestInit['headers'] | Headers;
+    signal?: AbortSignal | null;
+    redirect?: string;
+  },
+  operation: string,
+): Promise<globalThis.Response> {
+  const response = await fetch(url, {
+    method: init.method ?? 'GET',
+    headers: init.headers as NonNullable<RequestInit['headers']>,
+    signal: init.signal ?? null,
+    redirect: 'error',
+  });
+  const bytes = await readLimitedBytes(response, operation);
+  return new Response(bytes, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 async function readJson(response: Response, operation: string): Promise<JsonObject> {
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
   if (!contentType.startsWith('application/json') && !contentType.includes('+json')) {
-    await response.arrayBuffer();
+    await readLimitedBytes(response, operation);
     throw new ProtocolError(`${operation} returned a non-JSON response`);
   }
-  const text = await response.text();
-  if (text.length > maxResponseBytes) {
-    throw new ProtocolError(`${operation} response exceeded the size limit`);
+  const bytes = await readLimitedBytes(response, operation);
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new ProtocolError(`${operation} returned malformed JSON`);
   }
   let value: unknown;
   try {
@@ -118,4 +145,45 @@ async function readJson(response: Response, operation: string): Promise<JsonObje
     throw new ProtocolError(`${operation} returned a non-object JSON response`);
   }
   return value as JsonObject;
+}
+
+async function readLimitedBytes(response: Response, operation: string): Promise<Uint8Array> {
+  const contentLength = response.headers.get('content-length');
+  if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) > maxResponseBytes)) {
+    await cancelBody(response);
+    throw new ProtocolError(`${operation} response exceeded the size limit`);
+  }
+  if (response.body === null) return new Uint8Array();
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxResponseBytes) {
+        await reader.cancel();
+        throw new ProtocolError(`${operation} response exceeded the size limit`);
+      }
+      chunks.push(value);
+    }
+  } catch (error: unknown) {
+    if (error instanceof ProtocolError) throw error;
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+async function cancelBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
 }

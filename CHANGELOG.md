@@ -2,6 +2,16 @@
 
 All notable changes to `@alefdotaf/id-node` are documented here. This package follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- Bind UserInfo `sub` to the validated ID-token subject.
+- Validate refreshed ID tokens and retain the previous refresh token when rotation omits a replacement.
+- Reject non-Bearer token responses.
+- Reject active introspection results issued for another client, issuer, or an expired token.
+- Enforce HTTP and JWKS response size limits while streaming, and refuse JWKS redirects.
+
 ## 0.1.0 - 2026-11-29
 
 ### Added
