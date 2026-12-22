@@ -6,6 +6,7 @@ import {
   MemoryAuthorizationStore,
   OAuthError,
   ProtocolError,
+  TokenValidationError,
 } from '../src/index.js';
 import { LocalOidcProvider } from './helpers.js';
 
@@ -152,7 +153,7 @@ describe('sensitive-data handling', () => {
     callback.searchParams.set('code', 'valid-code');
     callback.searchParams.set('state', authorization.state);
     await sdk.handleCallback(callback.toString());
-    await sdk.getUserInfo('access-token-sensitive');
+    await sdk.getUserInfo('access-token-sensitive', 'user-123');
 
     for (const spy of [log, info, warn, error]) {
       expect(spy).not.toHaveBeenCalled();
@@ -184,6 +185,41 @@ describe('sensitive-data handling', () => {
     );
   });
 
+  it('rejects non-Bearer token responses', async () => {
+    provider.tokenPayloadOverride = { access_token: 'access-token-sensitive', token_type: 'mac' };
+    await expect(client().refreshToken('refresh-token-sensitive')).rejects.toThrow('Bearer');
+  });
+
+  it('rejects a UserInfo subject that does not match the ID token subject', async () => {
+    provider.userInfoPayload = { sub: 'attacker-sub', name: 'Nope' };
+    await expect(client().getUserInfo('access-token-sensitive', 'user-123')).rejects.toBeInstanceOf(
+      TokenValidationError,
+    );
+  });
+
+  it('rejects an active introspection result issued to another client', async () => {
+    provider.introspectionPayload = {
+      active: true,
+      client_id: 'other-client',
+      aud: 'other-client',
+      sub: 'user-123',
+    };
+    await expect(client().introspectToken('access-token-sensitive')).rejects.toBeInstanceOf(
+      TokenValidationError,
+    );
+  });
+
+  it('rejects an active introspection result for an expired token', async () => {
+    provider.introspectionPayload = {
+      active: true,
+      client_id: 'client-1',
+      exp: Math.floor(Date.now() / 1000) - 600,
+    };
+    await expect(client().introspectToken('access-token-sensitive')).rejects.toBeInstanceOf(
+      TokenValidationError,
+    );
+  });
+
   it('does not expose browser storage APIs or token persistence in its public surface', async () => {
     const sdk = client();
     expect('localStorage' in globalThis).toBe(false);
@@ -199,9 +235,34 @@ describe('protocol hardening', () => {
     ['non-JSON', '/text', 'non-JSON'],
     ['malformed JSON', '/bad-json', 'malformed JSON'],
     ['a non-object response', '/array', 'non-object'],
+    ['an oversized body', '/huge', 'size limit'],
   ])('rejects %s from a successful endpoint', async (_name, path, message) => {
     provider.discoveryPayloadOverride = { token_endpoint: `${provider.issuer}${path}` };
     await expect(client().refreshToken('refresh-token-sensitive')).rejects.toThrow(message);
+  });
+
+  it('rejects an oversized JWKS document', async () => {
+    provider.jwksPayloadOverride = `{"keys":[],"pad":"${'x'.repeat(1_100_000)}"}`;
+    const sdk = client();
+    const authorization = await sdk.createAuthorizationUrl();
+    provider.expectedNonce = authorization.nonce;
+    const callback = new URL('https://app.example.test/callback');
+    callback.searchParams.set('code', 'valid-code');
+    callback.searchParams.set('state', authorization.state);
+    await expect(sdk.handleCallback(callback.toString())).rejects.toBeInstanceOf(TokenValidationError);
+  });
+
+  it('does not follow JWKS redirects', async () => {
+    provider.discoveryPayloadOverride = { jwks_uri: `${provider.issuer}/redirect` };
+    const sdk = client();
+    const authorization = await sdk.createAuthorizationUrl();
+    provider.expectedNonce = authorization.nonce;
+    const callback = new URL('https://app.example.test/callback');
+    callback.searchParams.set('code', 'valid-code');
+    callback.searchParams.set('state', authorization.state);
+    await expect(sdk.handleCallback(callback.toString())).rejects.toBeInstanceOf(TokenValidationError);
+    expect(provider.requestsFor('/token').length).toBeGreaterThan(0);
+    expect(provider.requestsFor('/redirect')).toHaveLength(1);
   });
 
   it('rejects reserved authorization overrides', async () => {
@@ -261,7 +322,7 @@ describe('protocol hardening', () => {
       end_session_endpoint: undefined,
     };
     const sdk = client();
-    await expect(sdk.getUserInfo('access-token-sensitive')).rejects.toThrow('UserInfo');
+    await expect(sdk.getUserInfo('access-token-sensitive', 'user-123')).rejects.toThrow('UserInfo');
     await expect(sdk.revokeToken('access-token-sensitive')).rejects.toThrow('revocation');
     await expect(sdk.introspectToken('access-token-sensitive')).rejects.toThrow('introspection');
     await expect(sdk.createEndSessionUrl()).rejects.toThrow('end-session');

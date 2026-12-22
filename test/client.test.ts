@@ -199,12 +199,36 @@ describe('token and session helpers', () => {
     const client = publicClient();
     const tokens = await client.refreshToken('refresh-token-sensitive', ['profile']);
     expect(tokens.accessToken).toBe('access-token-sensitive');
+    expect(tokens.refreshToken).toBe('refresh-token-sensitive');
     const request = provider.requestsFor('/token')[0];
     expect(request?.path).toBe('/token');
     const body = new URLSearchParams(request?.body);
     expect(body.get('grant_type')).toBe('refresh_token');
     expect(body.get('refresh_token')).toBe('refresh-token-sensitive');
     expect(body.get('scope')).toBe('profile');
+  });
+
+  it('rejects a refreshed ID token that fails validation', async () => {
+    provider.tokenPayloadOverride = {
+      access_token: 'access-token-sensitive',
+      token_type: 'Bearer',
+      id_token: 'not-a-jwt',
+    };
+    await expect(publicClient().refreshToken('refresh-token-sensitive')).rejects.toBeInstanceOf(
+      TokenValidationError,
+    );
+  });
+
+  it('accepts a valid refreshed ID token without requiring a nonce', async () => {
+    const idToken = await provider.issueIdToken('unused-nonce', { claims: { nonce: undefined } });
+    provider.tokenPayloadOverride = {
+      access_token: 'access-token-sensitive',
+      token_type: 'Bearer',
+      expires_in: 300,
+      id_token: idToken,
+    };
+    const tokens = await publicClient().refreshToken('refresh-token-sensitive');
+    expect(tokens.idToken).toBe(idToken);
   });
 
   it('revokes and introspects tokens using POST bodies', async () => {
@@ -223,8 +247,9 @@ describe('token and session helpers', () => {
 
   it('sends UserInfo access tokens only in the Authorization header', async () => {
     const client = publicClient();
-    const userInfo = await client.getUserInfo('access-token-sensitive');
+    const userInfo = await client.getUserInfo('access-token-sensitive', 'user-123');
     expect(userInfo['name']).toBe('Test User');
+    expect(userInfo['sub']).toBe('user-123');
     const request = provider.requestsFor('/userinfo')[0];
     expect(request?.headers.authorization).toBe('Bearer access-token-sensitive');
     expect(request?.path).not.toContain('access-token-sensitive');

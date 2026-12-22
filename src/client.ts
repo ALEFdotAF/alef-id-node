@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
   createRemoteJWKSet,
+  customFetch,
   decodeProtectedHeader,
   jwtVerify,
   type JWTVerifyOptions,
@@ -13,7 +14,7 @@ import {
   ProtocolError,
   TokenValidationError,
 } from './errors.js';
-import { HttpClient } from './http.js';
+import { fetchWithResponseLimit, HttpClient } from './http.js';
 import { createCodeChallenge, generatePkcePair, generateSecureValue } from './pkce.js';
 import type {
   AlefIdClientOptions,
@@ -32,6 +33,7 @@ import type {
 import { parseCallbackUrl, parseSecureUrl, singleParameter } from './urls.js';
 
 const defaultScopes = ['openid'];
+const maxTokenLength = 32_768;
 const secureAlgorithms = new Set(['RS256', 'PS256', 'ES256', 'ES384', 'EdDSA']);
 const authorizationReservedParameters = new Set([
   'client_id',
@@ -179,7 +181,7 @@ export class AlefIdClient {
     if (tokens.idToken === undefined) {
       throw new ProtocolError('Authorization-code token response did not include an ID token');
     }
-    const claims = await this.validateIdToken(tokens.idToken, transaction.nonce, options);
+    const claims = await this.#validateIdToken(tokens.idToken, transaction.nonce, options);
     return { tokens, claims };
   }
 
@@ -188,7 +190,7 @@ export class AlefIdClient {
     codeVerifier: string,
     options?: RequestOptions,
   ): Promise<TokenSet> {
-    assertNonEmpty(code, 'code');
+    assertTokenValue(code, 'code');
     createCodeChallenge(codeVerifier);
     const parameters = new URLSearchParams({
       grant_type: 'authorization_code',
@@ -204,13 +206,18 @@ export class AlefIdClient {
     scopes?: readonly string[],
     options?: RequestOptions,
   ): Promise<TokenSet> {
-    assertNonEmpty(refreshToken, 'refreshToken');
+    assertTokenValue(refreshToken, 'refreshToken');
     const parameters = new URLSearchParams({
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
     });
     if (scopes !== undefined && scopes.length > 0) parameters.set('scope', scopes.join(' '));
-    return this.#tokenRequest(parameters, options);
+    const tokens = await this.#tokenRequest(parameters, options);
+    if (tokens.refreshToken === undefined) tokens.refreshToken = refreshToken;
+    if (tokens.idToken !== undefined) {
+      await this.#validateIdToken(tokens.idToken, undefined, options);
+    }
+    return tokens;
   }
 
   async revokeToken(
@@ -218,7 +225,7 @@ export class AlefIdClient {
     tokenTypeHint?: TokenTypeHint,
     options?: RequestOptions,
   ): Promise<void> {
-    assertNonEmpty(token, 'token');
+    assertTokenValue(token, 'token');
     const metadata = await this.discover(false, options);
     if (metadata.revocationEndpoint === undefined) {
       throw new DiscoveryError('The issuer does not advertise a revocation endpoint');
@@ -240,7 +247,7 @@ export class AlefIdClient {
     tokenTypeHint?: TokenTypeHint,
     options?: RequestOptions,
   ): Promise<IntrospectionResponse> {
-    assertNonEmpty(token, 'token');
+    assertTokenValue(token, 'token');
     const metadata = await this.discover(false, options);
     if (metadata.introspectionEndpoint === undefined) {
       throw new DiscoveryError('The issuer does not advertise an introspection endpoint');
@@ -258,11 +265,19 @@ export class AlefIdClient {
     if (typeof response.body['active'] !== 'boolean') {
       throw new ProtocolError('Token introspection response must contain a boolean active claim');
     }
+    if (response.body['active'] === true) {
+      this.#validateActiveIntrospection(response.body, metadata);
+    }
     return response.body as IntrospectionResponse;
   }
 
-  async getUserInfo(accessToken: string, options?: RequestOptions): Promise<JsonObject> {
-    assertNonEmpty(accessToken, 'accessToken');
+  async getUserInfo(
+    accessToken: string,
+    expectedSubject: string,
+    options?: RequestOptions,
+  ): Promise<JsonObject> {
+    assertTokenValue(accessToken, 'accessToken');
+    assertNonEmpty(expectedSubject, 'expectedSubject');
     const metadata = await this.discover(false, options);
     if (metadata.userinfoEndpoint === undefined) {
       throw new DiscoveryError('The issuer does not advertise a UserInfo endpoint');
@@ -275,6 +290,9 @@ export class AlefIdClient {
     );
     if (typeof response['sub'] !== 'string' || response['sub'] === '') {
       throw new ProtocolError('UserInfo response must contain a non-empty sub claim');
+    }
+    if (!safeEqual(response['sub'], expectedSubject)) {
+      throw new TokenValidationError('UserInfo subject does not match the validated ID token subject');
     }
     return response;
   }
@@ -313,8 +331,16 @@ export class AlefIdClient {
     expectedNonce: string,
     options?: RequestOptions,
   ): Promise<IdTokenClaims> {
-    assertNonEmpty(idToken, 'idToken');
     assertNonEmpty(expectedNonce, 'expectedNonce');
+    return this.#validateIdToken(idToken, expectedNonce, options);
+  }
+
+  async #validateIdToken(
+    idToken: string,
+    expectedNonce: string | undefined,
+    options?: RequestOptions,
+  ): Promise<IdTokenClaims> {
+    assertTokenValue(idToken, 'idToken');
     const metadata = await this.discover(false, options);
     let header: ReturnType<typeof decodeProtectedHeader>;
     try {
@@ -336,6 +362,7 @@ export class AlefIdClient {
           timeoutDuration: this.#options.httpTimeoutMs ?? 10_000,
           cooldownDuration: 30_000,
           cacheMaxAge: 300_000,
+          [customFetch]: (url, init) => fetchWithResponseLimit(url, init, 'JWKS request'),
         }),
       };
     }
@@ -371,8 +398,10 @@ export class AlefIdClient {
       if (payload['azp'] !== undefined && payload['azp'] !== this.#options.clientId) {
         throw new TokenValidationError('ID token azp claim does not match the client');
       }
-      if (typeof payload['nonce'] !== 'string' || !safeEqual(payload['nonce'], expectedNonce)) {
-        throw new TokenValidationError('ID token nonce does not match the authorization transaction');
+      if (expectedNonce !== undefined) {
+        if (typeof payload['nonce'] !== 'string' || !safeEqual(payload['nonce'], expectedNonce)) {
+          throw new TokenValidationError('ID token nonce does not match the authorization transaction');
+        }
       }
       return payload as IdTokenClaims;
     } catch (error: unknown) {
@@ -471,6 +500,35 @@ export class AlefIdClient {
     return parseTokenSet(response.body);
   }
 
+  #validateActiveIntrospection(body: JsonObject, metadata: DiscoveryMetadata): void {
+    if (body['iss'] !== undefined && body['iss'] !== metadata.issuer) {
+      throw new TokenValidationError('Introspection issuer does not match the discovered issuer');
+    }
+    if (body['client_id'] !== undefined && body['client_id'] !== this.#options.clientId) {
+      throw new TokenValidationError('Introspection client_id does not match this client');
+    }
+    if (body['aud'] !== undefined) {
+      const audiences = Array.isArray(body['aud']) ? body['aud'] : [body['aud']];
+      if (
+        audiences.length === 0 ||
+        audiences.some((audience) => typeof audience !== 'string' || audience === '') ||
+        !audiences.includes(this.#options.clientId)
+      ) {
+        throw new TokenValidationError('Introspection audience does not include this client');
+      }
+    }
+    if (body['exp'] !== undefined) {
+      if (typeof body['exp'] !== 'number' || !Number.isFinite(body['exp'])) {
+        throw new ProtocolError('Token introspection exp claim must be a finite number');
+      }
+      const expiredBefore =
+        Math.floor(Date.now() / 1000) - (this.#options.clockToleranceSeconds ?? 60);
+      if (body['exp'] <= expiredBefore) {
+        throw new TokenValidationError('Introspected token has expired');
+      }
+    }
+  }
+
   #authenticate(
     parameters: URLSearchParams,
     metadata: DiscoveryMetadata,
@@ -504,9 +562,13 @@ function parseTokenSet(body: JsonObject): TokenSet {
   ) {
     throw new ProtocolError('Token response must contain non-empty access_token and token_type fields');
   }
+  if (body['token_type'].toLowerCase() !== 'bearer') {
+    throw new ProtocolError('Token response must use the Bearer token type');
+  }
+  assertTokenValue(body['access_token'], 'access_token');
   const tokenSet: TokenSet = {
     accessToken: body['access_token'],
-    tokenType: body['token_type'],
+    tokenType: 'Bearer',
   };
   if (body['expires_in'] !== undefined) {
     if (typeof body['expires_in'] !== 'number' || !Number.isFinite(body['expires_in']) || body['expires_in'] < 0) {
@@ -523,6 +585,7 @@ function parseTokenSet(body: JsonObject): TokenSet {
       if (typeof body[field] !== 'string' || body[field] === '') {
         throw new ProtocolError(`Token response ${field} must be a non-empty string`);
       }
+      if (field !== 'scope') assertTokenValue(body[field], field);
       tokenSet[target] = body[field];
     }
   }
@@ -575,6 +638,13 @@ function safeEqual(left: string, right: string): boolean {
 function assertNonEmpty(value: string, name: string): void {
   if (typeof value !== 'string' || value.length === 0) {
     throw new ConfigurationError(`${name} must be a non-empty string`);
+  }
+}
+
+function assertTokenValue(value: string, name: string): void {
+  assertNonEmpty(value, name);
+  if (value.length > maxTokenLength || /[\u0000-\u0020\u007f]/.test(value)) {
+    throw new ProtocolError(`${name} is too long or contains invalid characters`);
   }
 }
 
